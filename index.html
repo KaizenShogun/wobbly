@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wobbly — why the Millennium Bridge moved</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #161a21;
+    --line: #262c37;
+    --ink: #e6e9ef;
+    --dim: #8b94a5;
+    --blue: #3987e5;
+    --orange: #d95926;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.55 ui-sans-serif, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  main { max-width: 1000px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 26px; margin: 0 0 2px; letter-spacing: -0.01em; font-weight: 650; }
+  h1 span { color: var(--dim); font-weight: 400; }
+  .sub { color: var(--dim); margin: 0 0 22px; max-width: 62ch; }
+  canvas { display: block; width: 100%; border-radius: 8px; background: var(--panel); }
+  .deckwrap { position: relative; }
+  .scaletag {
+    position: absolute; right: 10px; top: 8px; font-size: 11px;
+    color: var(--dim); font-variant-numeric: tabular-nums;
+  }
+  .cols { display: flex; gap: 14px; margin-top: 14px; align-items: stretch; flex-wrap: wrap; }
+  .cols > .ring { width: 190px; flex: 0 0 190px; }
+  .cols > .trace { flex: 1 1 300px; min-width: 260px; }
+  .readout {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 1px; background: var(--line); border-radius: 8px; overflow: hidden; margin-top: 14px;
+  }
+  .readout div { background: var(--panel); padding: 9px 12px; }
+  .readout dt { font-size: 11px; color: var(--dim); margin: 0 0 2px; text-transform: uppercase; letter-spacing: .04em; }
+  .readout dd { margin: 0; font-size: 19px; font-variant-numeric: tabular-nums; }
+  .readout dd small { font-size: 12px; color: var(--dim); font-weight: 400; }
+  .controls { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 18px 26px; align-items: flex-start; }
+  label.slider { display: block; font-size: 12px; color: var(--dim); }
+  label.slider b { display: block; color: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums; font-weight: 500; }
+  input[type=range] { width: 190px; accent-color: var(--blue); margin: 4px 0 0; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .seg button {
+    background: transparent; color: var(--dim); border: 0; padding: 7px 13px;
+    font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .seg button[aria-pressed=true] { background: var(--blue); color: #fff; }
+  .seg button:hover:not([aria-pressed=true]) { color: var(--ink); }
+  .fieldname { font-size: 12px; color: var(--dim); margin-bottom: 5px; }
+  button.plain {
+    background: transparent; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 7px; padding: 7px 13px; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  button.plain:hover { border-color: var(--dim); }
+  label.check { font-size: 13px; color: var(--ink); display: flex; gap: 7px; align-items: center; cursor: pointer; }
+  label.check input { accent-color: var(--blue); }
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; }
+  .note { color: var(--dim); font-size: 13.5px; max-width: 68ch; margin-top: 26px; }
+  .note b { color: var(--ink); font-weight: 600; }
+  a { color: var(--blue); }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 26px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>wobbly <span>— why the Millennium Bridge moved</span></h1>
+  <p class="sub">
+    Plan view, looking down at the 144&nbsp;m centre span. Blue dots are people walking;
+    orange ones have grabbed the handrail and stopped feeding the deck. Watch the phase ring
+    on the left while you add people.
+  </p>
+
+  <div class="deckwrap">
+    <canvas id="deck" height="300"></canvas>
+    <div class="scaletag" id="scaletag">lateral motion &times;200</div>
+  </div>
+
+  <div class="cols">
+    <canvas class="ring" id="ring" height="190"></canvas>
+    <canvas class="trace" id="trace" height="190"></canvas>
+  </div>
+
+  <dl class="readout">
+    <div><dt>sway, mid-span</dt><dd id="r-sway">0<small> mm</small></dd></div>
+    <div><dt>lateral accel</dt><dd id="r-acc">0<small> g</small></dd></div>
+    <div><dt>synchrony r</dt><dd id="r-r">0.00</dd></div>
+    <div><dt>still walking</dt><dd id="r-walk">0<small> of 0</small></dd></div>
+    <div><dt>crowd</dt><dd id="r-n">0<small> / N<sub>L</sub> 41</small></dd></div>
+    <div><dt>bridge time</dt><dd id="r-t">0<small> s</small></dd></div>
+  </dl>
+
+  <div class="controls">
+    <label class="slider">people on the span
+      <b id="lab-n">60</b>
+      <input type="range" id="in-n" min="0" max="200" step="1" value="60">
+    </label>
+
+    <label class="slider">spread of pacing rates
+      <b id="lab-spread">0.09 Hz</b>
+      <input type="range" id="in-spread" min="0" max="0.2" step="0.005" value="0.09">
+    </label>
+
+    <div>
+      <div class="fieldname">mechanism</div>
+      <div class="seg" id="seg-mech">
+        <button data-v="damping" aria-pressed="true">negative damping</button>
+        <button data-v="kuramoto" aria-pressed="false">phase locking</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="fieldname">speed</div>
+      <div class="seg" id="seg-speed">
+        <button data-v="1" aria-pressed="false">&times;1</button>
+        <button data-v="4" aria-pressed="true">&times;4</button>
+        <button data-v="16" aria-pressed="false">&times;16</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="fieldname">&nbsp;</div>
+      <label class="check"><input type="checkbox" id="in-stop" checked> people stop at 0.25&nbsp;g</label>
+    </div>
+
+    <div>
+      <div class="fieldname">&nbsp;</div>
+      <button class="plain" id="btn-reset">restart</button>
+    </div>
+  </div>
+
+  <div class="controls" style="margin-top:16px">
+    <div>
+      <div class="fieldname">try these</div>
+      <div class="presets" id="presets">
+        <button class="plain" data-p="quiet">a quiet crowd</button>
+        <button class="plain" data-p="wobble">the wobble</button>
+        <button class="plain" data-p="opening">opening day</button>
+        <button class="plain" data-p="lockin">phase locking, 25 people</button>
+      </div>
+    </div>
+  </div>
+
+  <hr>
+
+  <p class="note">
+    <b>What you are looking for.</b> Push the crowd past about 41 people with
+    <i>negative damping</i> selected and the deck runs away — while the phase ring stays a
+    smear. Nobody is marching in step. Each person is just leaning into a floor that is
+    already moving, and a crowd doing that is a shock absorber wired backwards. That was the
+    surprise of the 2000s: for years the story was that pedestrians synchronise, and the
+    measurements say they mostly don't have to.
+  </p>
+  <p class="note">
+    Switch to <i>phase locking</i> and turn the spread of pacing rates down to zero: now
+    twenty-five people are enough, the ring collapses to a clump first, and the deck follows.
+    Two different ways to shake a bridge, one dial apart. Turn the spread back up and the
+    locking route needs a crowd again — and needs a lot, unreliably: at ninety people it
+    depends on the crowd you happen to get, and only around a hundred and twenty does it
+    lock every time. It has to beat the disagreement between people's own walking rates
+    before it can beat the structure.
+  </p>
+  <p class="note">
+    Numbers are the London Millennium Bridge centre span as measured by Arup after it closed:
+    first lateral mode 0.49&nbsp;Hz, damping 0.7% of critical, 300&nbsp;N&middot;s/m of
+    pedestrian negative damping per person. The modal mass and the phase-pull strength are
+    mine, not theirs — see the README. This is a toy, not an engineering tool: it has one mode,
+    a flat deck and no wind.
+  </p>
+</main>
+
+<script src="physics.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
